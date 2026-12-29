@@ -1,11 +1,11 @@
 schema_version: '0.4'
 document_type: deployment_binding
-updated_at: '2026-11-01T02:32:00Z'
+updated_at: '2026-12-29T10:44:43Z'
 deployment:
   id: learning-os-production
   topology: split
   epoch: 11
-  write_state: active
+  write_state: frozen
 core:
   repository_id: 1343815302
   commit: 66a6b5487ca03b2d0464df7e4a019f571a85632b
