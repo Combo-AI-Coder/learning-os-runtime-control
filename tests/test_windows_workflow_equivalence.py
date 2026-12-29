@@ -30,10 +30,13 @@ def execute(job, name):
     exec(compile(source["run"], name, "exec"), {})
 
 
+GIT = "C:/Program Files/Git/cmd/git.exe"
+
+
 class WindowsWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="los-ci-fiction-")))
-        self.env = {"RUNNER_TEMP": str(self.root / "runner temp"), "GITHUB_API_TOKEN": "synthetic",
+        self.env = {"TRUSTED_GIT_EXE": GIT, "RUNNER_TEMP": str(self.root / "runner temp"), "GITHUB_API_TOKEN": "synthetic",
                     "GITHUB_REPOSITORY_ID": CONTROL_ID, "TRUSTED_SELF_REPOSITORY_ID": CONTROL_ID,
                     "TRUSTED_CORE_REPOSITORY_ID": str(CORE_ID), "BASELINE_CORE_COMMIT": PIN,
                     "GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(self.root / "event.json"),
@@ -41,6 +44,7 @@ class WindowsWorkflowTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, self.env, clear=True))
 
     def test_workflow_contract_and_all_inline_python_compile(self):
+        self.assertEqual(WORKFLOW["env"]["TRUSTED_GIT_EXE"], GIT)
         self.assertEqual(set(JOBS), {"validate-runtime-control", "validate-transition"})
         self.assertEqual(WORKFLOW.get("on", WORKFLOW.get(True)),
                          {"push": {"branches": ["main"]}, "pull_request": None})
@@ -54,6 +58,9 @@ class WindowsWorkflowTests(unittest.TestCase):
             for s in job["steps"]:
                 if s.get("shell") == 'python -I "{0}"':
                     compile(s["run"], s["name"], "exec")
+                    self.assertNotIn('["git",', s["run"])
+                    if '"rev-parse"' in s["run"]:
+                        self.assertIn('os.environ["TRUSTED_GIT_EXE"]', s["run"])
         checkout = JOBS["validate-transition"]["steps"][0]
         self.assertEqual(checkout["with"]["fetch-depth"], 0)
 
@@ -84,13 +91,13 @@ class WindowsWorkflowTests(unittest.TestCase):
                             head.assert_not_called()
                         else:
                             self.assertEqual([c.args[0] for c in run.call_args_list], [
-                                ["git", "init", target],
-                                ["git", "-C", target, "remote", "add", "origin", URL],
-                                ["git", "-C", target, "fetch", "--depth", "1", "origin", PIN],
-                                ["git", "-C", target, "checkout", "--detach", "FETCH_HEAD"],
+                                [GIT, "init", target],
+                                [GIT, "-C", target, "remote", "add", "origin", URL],
+                                [GIT, "-C", target, "fetch", "--depth", "1", "origin", PIN],
+                                [GIT, "-C", target, "checkout", "--detach", "FETCH_HEAD"],
                             ])
                             self.assertTrue(all(c.kwargs == {"check": True} for c in run.call_args_list))
-                            head.assert_called_once_with(["git", "-C", target, "rev-parse", "HEAD"], text=True)
+                            head.assert_called_once_with([GIT, "-C", target, "rev-parse", "HEAD"], text=True)
 
     def test_prior_gate_rejects_bad_clone_url_before_git(self):
         provider = io.BytesIO(json.dumps({"id": CORE_ID, "clone_url": "file:///fixture"}).encode())

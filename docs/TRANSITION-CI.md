@@ -3,6 +3,8 @@
 The existing `validate-runtime-control` check now requires `validate-transition`
 to succeed, and explicitly fails if that dependency fails, cancels or skips.
 A green snapshot check alone is insufficient.
+Both jobs run on hosted Windows. All explicit Git subprocesses use the runner's
+absolute Git for Windows path, including the previous-contract reader.
 
 ## What is checked
 

@@ -11,6 +11,7 @@ permissions:
 env:
   TRUSTED_SELF_REPOSITORY_ID: '1343816194'
   TRUSTED_CORE_REPOSITORY_ID: '1343815302'
+  TRUSTED_GIT_EXE: 'C:/Program Files/Git/cmd/git.exe'
 
 jobs:
   validate-runtime-control:
@@ -22,8 +23,9 @@ jobs:
       - name: Require the publication transition check
         env:
           TRANSITION_RESULT: ${{ needs.validate-transition.result }}
-        shell: bash
-        run: test "$TRANSITION_RESULT" = success
+        shell: pwsh
+        run: |
+          if ($env:TRANSITION_RESULT -cne 'success') { exit 1 }
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -62,11 +64,11 @@ jobs:
           if data.get("id") != rid:
               raise SystemExit("GitHub repository identity mismatch")
           target = str(Path(os.environ["RUNNER_TEMP"]) / "learning-os-core")
-          subprocess.run(["git", "init", target], check=True)
-          subprocess.run(["git", "-C", target, "remote", "add", "origin", data["clone_url"]], check=True)
-          subprocess.run(["git", "-C", target, "fetch", "--depth", "1", "origin", core_commit], check=True)
-          subprocess.run(["git", "-C", target, "checkout", "--detach", "FETCH_HEAD"], check=True)
-          if subprocess.check_output(["git", "-C", target, "rev-parse", "HEAD"], text=True).strip() != core_commit:
+          subprocess.run([os.environ["TRUSTED_GIT_EXE"], "init", target], check=True)
+          subprocess.run([os.environ["TRUSTED_GIT_EXE"], "-C", target, "remote", "add", "origin", data["clone_url"]], check=True)
+          subprocess.run([os.environ["TRUSTED_GIT_EXE"], "-C", target, "fetch", "--depth", "1", "origin", core_commit], check=True)
+          subprocess.run([os.environ["TRUSTED_GIT_EXE"], "-C", target, "checkout", "--detach", "FETCH_HEAD"], check=True)
+          if subprocess.check_output([os.environ["TRUSTED_GIT_EXE"], "-C", target, "rev-parse", "HEAD"], text=True).strip() != core_commit:
               raise SystemExit("fetched Core does not match exact candidate pin")
       - name: Validate contract with the exact deployed Core
         shell: python -I "{0}"
@@ -95,7 +97,7 @@ jobs:
           if doc["core"]["repository_id"] != expected_id:
               raise SystemExit("core repository ID does not match trusted CI identity")
           head = subprocess.check_output(
-              ["git", "-C", str(core_root), "rev-parse", "HEAD"], text=True
+              [os.environ["TRUSTED_GIT_EXE"], "-C", str(core_root), "rev-parse", "HEAD"], text=True
           ).strip()
           if doc["core"]["commit"] != head:
               raise SystemExit("deployment Core pin does not match fetched exact Core")
@@ -116,7 +118,7 @@ jobs:
 
           expected_id = int(os.environ["TRUSTED_CORE_REPOSITORY_ID"])
           head = subprocess.check_output(
-              ["git", "-C", str(core_root), "rev-parse", "HEAD"], text=True
+              [os.environ["TRUSTED_GIT_EXE"], "-C", str(core_root), "rev-parse", "HEAD"], text=True
           ).strip()
           base = yaml.safe_load(Path("deployment.yaml").read_text(encoding="utf-8"))
 
@@ -195,11 +197,11 @@ jobs:
               raise SystemExit("unexpected public Core clone URL")
           commit = os.environ["BASELINE_CORE_COMMIT"]
           target = str(Path(os.environ["RUNNER_TEMP"]) / "baseline-core")
-          subprocess.run(["git", "init", target], check=True)
-          subprocess.run(["git", "-C", target, "remote", "add", "origin", url], check=True)
-          subprocess.run(["git", "-C", target, "fetch", "--depth", "1", "origin", commit], check=True)
-          subprocess.run(["git", "-C", target, "checkout", "--detach", "FETCH_HEAD"], check=True)
-          if subprocess.check_output(["git", "-C", target, "rev-parse", "HEAD"], text=True).strip() != commit:
+          subprocess.run([os.environ["TRUSTED_GIT_EXE"], "init", target], check=True)
+          subprocess.run([os.environ["TRUSTED_GIT_EXE"], "-C", target, "remote", "add", "origin", url], check=True)
+          subprocess.run([os.environ["TRUSTED_GIT_EXE"], "-C", target, "fetch", "--depth", "1", "origin", commit], check=True)
+          subprocess.run([os.environ["TRUSTED_GIT_EXE"], "-C", target, "checkout", "--detach", "FETCH_HEAD"], check=True)
+          if subprocess.check_output([os.environ["TRUSTED_GIT_EXE"], "-C", target, "rev-parse", "HEAD"], text=True).strip() != commit:
               raise SystemExit("fetched Core does not match exact accepted pin")
       - name: Enforce one valid transition per publication using the accepted Core
         shell: python -I "{0}"
