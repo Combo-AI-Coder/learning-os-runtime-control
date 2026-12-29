@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -69,8 +70,13 @@ def core_pin(text: str) -> str:
 
 
 def git(repository: Path, *arguments: str) -> str:
+    # The workflow pins the runner installation before any checkout. Keep the
+    # standalone entry on that same executable, irrespective of the working directory.
+    executable = "C:/Program Files/Git/cmd/git.exe"
+    if os.environ.get("TRUSTED_GIT_EXE", executable) != executable:
+        raise ValueError("unexpected Git for Windows installation")
     return subprocess.check_output(
-        ["git", "-C", str(repository), *arguments],
+        [executable, "-C", str(repository), *arguments],
         text=True, encoding="utf-8", timeout=30,
     )
 

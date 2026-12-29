@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import yaml
 from ci.transition_gate import (
-    TRUSTED_CONTROL_ID, TRUSTED_CORE_ID, baseline_for_event, core_pin, prepare, validate_pair, git_contract,
+    TRUSTED_CONTROL_ID, TRUSTED_CORE_ID, git, baseline_for_event, core_pin, prepare, validate_pair, git_contract,
 )
 
 # CI supplies the exact prior Core checkout. Local runs may use a deliberately
@@ -138,7 +138,19 @@ class TransitionGateTests(unittest.TestCase):
         self.assertIn("always()", job["if"])
         step = job["steps"][0]
         self.assertEqual(step["env"]["TRANSITION_RESULT"], "${{ needs.validate-transition.result }}")
-        self.assertEqual(step["run"], 'test "$TRANSITION_RESULT" = success')
+        self.assertEqual(step["shell"], "pwsh")
+        self.assertEqual(step["run"].strip(), "if ($env:TRANSITION_RESULT -cne 'success') { exit 1 }")
+
+    def test_contract_reader_uses_the_runner_installation(self):
+        path = "C:/Program Files/Git/cmd/git.exe"
+        with patch("ci.transition_gate.subprocess.check_output") as call:
+            with patch.dict(os.environ, TRUSTED_GIT_EXE=path):
+                git(Path("."), "rev-parse", "HEAD")
+                self.assertEqual(call.call_args.args[0], [path, "-C", ".", "rev-parse", "HEAD"])
+            with patch.dict(os.environ, TRUSTED_GIT_EXE="git"):
+                with self.assertRaisesRegex(ValueError, "installation"):
+                    git(Path("."), "rev-parse", "HEAD")
+            call.assert_called_once()
 
     def test_workflow_trust_id_environment_is_declared_and_matches_code(self):
         workflow = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github/workflows/validate.yml").read_text(encoding="utf-8"))
