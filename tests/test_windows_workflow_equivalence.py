@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -55,6 +56,12 @@ class WindowsWorkflowTests(unittest.TestCase):
             self.assertEqual(job["runs-on"], "windows-latest")
             checkout = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@"))
             self.assertFalse(checkout["with"]["persist-credentials"])
+            setup, = [s for s in job["steps"] if s.get("uses", "").startswith("actions/setup-python@")]
+            self.assertEqual(setup["with"]["python-version"], "3.14")
+            self.assertLess(job["steps"].index(setup), next(
+                i for i, s in enumerate(job["steps"])
+                if "python" in s.get("shell", "") or "python" in s.get("run", "")
+            ))
             for s in job["steps"]:
                 if s.get("shell") == 'python -I "{0}"':
                     compile(s["run"], s["name"], "exec")
@@ -117,7 +124,7 @@ class WindowsWorkflowTests(unittest.TestCase):
             self.assertFalse(Path(self.env["GITHUB_OUTPUT"]).exists())
             execute("validate-transition", name)
             args = run.call_args.args[0]
-            self.assertEqual(args[1:], ["-I", "ci/transition_gate.py", "prepare", "--event-name", "pull_request",
+            self.assertEqual(args, [sys.executable, "-I", "ci/transition_gate.py", "prepare", "--event-name", "pull_request",
                 "--event-path", self.env["GITHUB_EVENT_PATH"], "--current-sha", self.env["GITHUB_SHA"],
                 "--previous-out", str(Path(self.env["RUNNER_TEMP"]) / "previous-deployment.yaml")])
             self.assertEqual(Path(self.env["GITHUB_OUTPUT"]).read_bytes(), f"core_commit={PIN}\n".encode())
@@ -127,7 +134,7 @@ class WindowsWorkflowTests(unittest.TestCase):
         with patch.object(subprocess, "run", side_effect=subprocess.CalledProcessError(1, "fixture")) as run:
             with self.assertRaises(subprocess.CalledProcessError):
                 execute("validate-transition", name)
-            self.assertEqual(run.call_args.args[0][1:], ["-I", "ci/transition_gate.py", "check",
+            self.assertEqual(run.call_args.args[0], [sys.executable, "-I", "ci/transition_gate.py", "check",
                 "--previous", str(Path(self.env["RUNNER_TEMP"]) / "previous-deployment.yaml"),
                 "--current-sha", self.env["GITHUB_SHA"],
                 "--trusted-core-root", str(Path(self.env["RUNNER_TEMP"]) / "baseline-core")])
